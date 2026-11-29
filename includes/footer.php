@@ -29,8 +29,8 @@
                     <h4>Contact Info</h4>
                     <ul class="footer-contact">
                         <li>&#128205; Kathmandu, Nepal</li>
-                        <li>&#128222; +977-9800000000</li>
-                        <li>&#9993; info@vehiclerental.com</li>
+                        <li>&#128222; +977-9762607569</li>
+                        <li>&#9993; vehiclerental@gmail.com</li>
                     </ul>
                 </div>
             </div>
