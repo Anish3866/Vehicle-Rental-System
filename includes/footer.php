@@ -5,7 +5,7 @@
             <div class="footer-grid">
                 <div class="footer-section">
                     <h3>
-                        <span class="brand-icon">&#128663;</span> <?php echo SITE_NAME; ?>
+                        <span class="brand-">&#128663;</span> <?php echo SITE_NAME; ?>
                     </h3>
                     <p>Your trusted vehicle rental partner in Nepal. We offer a wide range of two-wheelers and four-wheelers at affordable prices.</p>
                 </div>

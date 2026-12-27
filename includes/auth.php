@@ -26,7 +26,7 @@ function requireAdmin() {
         exit;
     }
     if (!isAdmin()) {
-        setFlash('error', 'You do not have permission to access that page.');
+        setFlash('error', 'You do not have permission to access that page. You need admin Account.');
         header('Location: ' . SITE_URL . '/index.php');
         exit;
     }
