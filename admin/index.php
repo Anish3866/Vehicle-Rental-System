@@ -114,7 +114,7 @@ $recent_users = $conn->query("SELECT * FROM users WHERE role = 'user' ORDER BY c
                                         <td>#<?php echo sanitize($b['id']); ?></td>
                                         <td><?php echo sanitize($b['user_name']); ?></td>
                                         <td><?php echo sanitize($b['vehicle_name']); ?></td>
-                                        <td><?php echo formatDate($b['start_date']) . ' - ' . formatDate($b['end_date']); ?></td>
+                                        <td><?php echo sanitize(formatBookingWhen($b['start_date'])) . ' - ' . sanitize(formatBookingWhen($b['end_date'])); ?></td>
                                         <td><?php echo formatCurrency($b['total_amount']); ?></td>
                                         <td><span class="badge badge-<?php echo getStatusBadgeClass($b['booking_status']); ?>"><?php echo $b['booking_status'] === 'confirmed' ? 'Approved' : ucfirst(sanitize($b['booking_status'])); ?></span></td>
                                     </tr>

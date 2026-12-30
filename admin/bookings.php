@@ -151,7 +151,7 @@ if ($status_filter && in_array($status_filter, $allowed_statuses, true)) {
                                     <td><?php echo $sn++; ?></td>
                                     <td><a href="user-details.php?id=<?php echo $b['user_id']; ?>"><?php echo sanitize($b['user_name']); ?></a></td>
                                     <td><?php echo sanitize($b['vehicle_name']); ?></td>
-                                    <td><?php echo formatDate($b['start_date']) . ' <br>to<br> ' . formatDate($b['end_date']); ?></td>
+                                    <td><?php echo sanitize(formatBookingWhen($b['start_date'])) . ' <br>to<br> ' . sanitize(formatBookingWhen($b['end_date'])); ?></td>
                                     <td><?php echo sanitize($b['rental_days']); ?></td>
                                     <td><?php echo formatCurrency($b['total_amount']); ?></td>
                                     <td><span class="badge badge-<?php echo getStatusBadgeClass($b['booking_status']); ?>"><?php echo $b['booking_status'] === 'confirmed' ? 'Approved' : ucfirst(sanitize($b['booking_status'])); ?></span></td>

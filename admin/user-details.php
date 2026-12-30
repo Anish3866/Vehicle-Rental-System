@@ -112,8 +112,8 @@ $stmt->close();
                                 <tr>
                                     <td><a href="bookings.php?id=<?php echo $b['id']; ?>">#<?php echo sanitize($b['id']); ?></a></td>
                                     <td><?php echo sanitize($b['vehicle_name']); ?></td>
-                                    <td><?php echo formatDate($b['start_date']); ?></td>
-                                    <td><?php echo formatDate($b['end_date']); ?></td>
+                                    <td><?php echo sanitize(formatBookingWhen($b['start_date'])); ?></td>
+                                    <td><?php echo sanitize(formatBookingWhen($b['end_date'])); ?></td>
                                     <td><?php echo sanitize($b['rental_days']); ?></td>
                                     <td><?php echo formatCurrency($b['total_amount']); ?></td>
                                     <td><span class="badge badge-<?php echo getStatusBadgeClass($b['booking_status']); ?>"><?php echo ucfirst(sanitize($b['booking_status'])); ?></span></td>

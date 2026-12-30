@@ -8,45 +8,45 @@ require_once 'includes/functions.php';
 requireLogin();
 $user_id = $_SESSION['user_id'];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cancel_booking_id'])) {
-    $cancel_id = (int)$_POST['cancel_booking_id'];
-    
-    $stmt = $conn->prepare("SELECT vehicle_id, booking_status, payment_status FROM bookings WHERE id = ? AND user_id = ?");
-    $stmt->bind_param("ii", $cancel_id, $user_id);
-    $stmt->execute();
-    $b_result = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    
-    if ($b_result && in_array($b_result['booking_status'], ['pending', 'confirmed'])) {
-        $conn->begin_transaction();
-        try {
-            $stmt = $conn->prepare("UPDATE bookings SET booking_status = 'cancelled', updated_at = NOW() WHERE id = ?");
-            $stmt->bind_param("i", $cancel_id);
-            $stmt->execute();
-            $stmt->close();
-            
-            $stmt = $conn->prepare("UPDATE vehicles SET status = 'available', updated_at = NOW() WHERE id = ?");
-            $stmt->bind_param("i", $b_result['vehicle_id']);
-            $stmt->execute();
-            $stmt->close();
-            
-            $conn->commit();
-            setFlash('success', 'Booking cancelled successfully.');
-        } catch (Exception $e) {
-            $conn->rollback();
-            setFlash('error', 'Failed to cancel booking.');
-        }
-    } else {
-        setFlash('error', 'Booking cannot be cancelled.');
-    }
-    redirect('my-bookings.php');
-}
-
 $stmt = $conn->prepare("SELECT b.*, v.name as vehicle_name FROM bookings b JOIN vehicles v ON b.vehicle_id = v.id WHERE b.user_id = ? ORDER BY b.created_at DESC");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $bookings = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
+
+$now = new DateTime();
+foreach ($bookings as &$booking) {
+    if ($booking['booking_status'] !== 'confirmed') {
+        continue;
+    }
+    $end = bookingOccupiedUntil($booking['start_date'], $booking['end_date']);
+    if (!$end || $end >= $now) {
+        continue;
+    }
+
+    $booking_id = (int)$booking['id'];
+    $vehicle_id = (int)$booking['vehicle_id'];
+    $upd = $conn->prepare("UPDATE bookings SET booking_status = 'completed', updated_at = NOW() WHERE id = ? AND user_id = ? AND booking_status = 'confirmed'");
+    $upd->bind_param("ii", $booking_id, $user_id);
+    $upd->execute();
+    $upd->close();
+
+    $check = $conn->prepare("SELECT COUNT(*) AS cnt FROM bookings WHERE vehicle_id = ? AND id != ? AND booking_status IN ('pending', 'confirmed')");
+    $check->bind_param("ii", $vehicle_id, $booking_id);
+    $check->execute();
+    $stillBooked = (int)$check->get_result()->fetch_assoc()['cnt'];
+    $check->close();
+
+    if ($stillBooked === 0) {
+        $updVeh = $conn->prepare("UPDATE vehicles SET status = 'available', updated_at = NOW() WHERE id = ? AND status = 'rented'");
+        $updVeh->bind_param("i", $vehicle_id);
+        $updVeh->execute();
+        $updVeh->close();
+    }
+
+    $booking['booking_status'] = 'completed';
+}
+unset($booking);
 
 require_once 'includes/header.php';
 ?>
@@ -70,7 +70,7 @@ require_once 'includes/header.php';
                                 <th>Days</th>
                                 <th>Amount</th>
                                 <th>Status</th>
-                                <th>Actions</th>
+                                <th>Remark</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -78,21 +78,12 @@ require_once 'includes/header.php';
                                 <tr>
                                     <td><?php echo $sn++; ?></td>
                                     <td><?php echo sanitize($b['vehicle_name']); ?></td>
-                                    <td><?php echo formatDate($b['start_date']); ?></td>
-                                    <td><?php echo formatDate($b['end_date']); ?></td>
+                                    <td><?php echo sanitize(formatBookingWhen($b['start_date'])); ?></td>
+                                    <td><?php echo sanitize(formatBookingWhen($b['end_date'])); ?></td>
                                     <td><?php echo $b['rental_days']; ?></td>
                                     <td><?php echo formatCurrency($b['total_amount']); ?></td>
                                     <td><span class="badge <?php echo getStatusBadgeClass($b['booking_status']); ?>"><?php echo $b['booking_status'] === 'confirmed' ? 'Approved' : ucfirst($b['booking_status']); ?></span></td>
-                                    <td>
-                                        <?php if ($b['booking_status'] === 'pending' || $b['booking_status'] === 'confirmed'): ?>
-                                            <form action="my-bookings.php" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
-                                                <input type="hidden" name="cancel_booking_id" value="<?php echo $b['id']; ?>">
-                                                <button type="submit" class="btn btn-sm btn-danger mb-1">Cancel</button>
-                                            </form>
-                                        <?php else: ?>
-                                            <span class="text-muted">N/A</span>
-                                        <?php endif; ?>
-                                    </td>
+                                    <td><?php echo sanitize(bookingRemark($b, $now)); ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

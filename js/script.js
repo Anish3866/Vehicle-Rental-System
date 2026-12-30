@@ -102,28 +102,56 @@ function validateLoginForm(form) {
     return isValid;
 }
 
+function billableRentalDays(start, end) {
+    if (!(start instanceof Date) || !(end instanceof Date) || isNaN(start.getTime()) || isNaN(end.getTime())) {
+        return 0;
+    }
+    const ms = end.getTime() - start.getTime();
+    if (!(ms > 0)) {
+        return 0;
+    }
+    const dayMs = 24 * 60 * 60 * 1000;
+    const graceMs = 60 * 60 * 1000;
+    const fullDays = Math.floor(ms / dayMs);
+    const remainder = ms % dayMs;
+    if (fullDays === 0) {
+        return 1;
+    }
+    if (remainder === 0 || remainder <= graceMs) {
+        return fullDays;
+    }
+    return fullDays + 1;
+}
+
 function validateBookingForm(form) {
     clearErrors(form);
     let isValid = true;
     
     const startDate = form.querySelector('[name="start_date"]');
     const endDate = form.querySelector('[name="end_date"]');
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const now = new Date();
     
     if (!startDate.value) {
-        showError(startDate, 'Start date is required.');
+        showError(startDate, 'Pickup date and time are required.');
         isValid = false;
-    } else if (new Date(startDate.value) < today) {
-        showError(startDate, 'Start date cannot be in the past.');
+    } else if (new Date(startDate.value).getTime() < now.getTime() - 60000) {
+        showError(startDate, 'Pickup time cannot be in the past.');
         isValid = false;
     }
     
     if (!endDate.value) {
-        showError(endDate, 'End date is required.');
+        showError(endDate, 'Return date and time are required.');
         isValid = false;
     } else if (startDate.value && new Date(endDate.value) <= new Date(startDate.value)) {
-        showError(endDate, 'End date must be after start date.');
+        showError(endDate, 'Return time must be later than the pickup time.');
+        isValid = false;
+    } else if (startDate.value && billableRentalDays(new Date(startDate.value), new Date(endDate.value)) > 7) {
+        const notice = document.getElementById('extendedRentalNotice');
+        if (notice) {
+            notice.style.display = 'block';
+        } else {
+            showError(endDate, 'Online bookings are limited to a maximum of 7 days.');
+        }
         isValid = false;
     }
     
@@ -139,13 +167,10 @@ function calculateRentalPrice() {
     const totalDisplayEl = document.getElementById('total_display');
     
     if (startDate && endDate && startDate.value && endDate.value) {
-        const start = new Date(startDate.value);
-        const end = new Date(endDate.value);
-        const diffTime = end - start;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const diffDays = billableRentalDays(new Date(startDate.value), new Date(endDate.value));
         
         if (diffDays > 0) {
-            const total = diffDays * pricePerDay;
+            const total = Math.round(diffDays * pricePerDay * 100) / 100;
             if (rentalDaysEl) rentalDaysEl.value = diffDays;
             if (totalAmountEl) totalAmountEl.value = total.toFixed(2);
             if (totalDisplayEl) totalDisplayEl.textContent = 'Rs. ' + total.toLocaleString('en-IN', { minimumFractionDigits: 2 });
