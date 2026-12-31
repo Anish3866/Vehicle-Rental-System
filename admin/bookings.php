@@ -64,30 +64,89 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['booking_id'], $_POST[
 
 $status_filter = isset($_GET['status']) ? $_GET['status'] : '';
 $allowed_statuses = ['pending', 'confirmed', 'completed', 'cancelled'];
+if (!in_array($status_filter, $allowed_statuses, true)) {
+    $status_filter = '';
+}
 
-if ($status_filter && in_array($status_filter, $allowed_statuses, true)) {
-    $query = "
-        SELECT b.*, u.full_name as user_name, v.name as vehicle_name 
-        FROM bookings b 
-        JOIN users u ON b.user_id = u.id 
-        JOIN vehicles v ON b.vehicle_id = v.id 
-        WHERE b.booking_status = ? 
-        ORDER BY b.created_at DESC
-    ";
+$date_filter = isset($_GET['date_filter']) ? $_GET['date_filter'] : '';
+$allowed_date_filters = ['today', 'week', 'month', 'custom'];
+if (!in_array($date_filter, $allowed_date_filters, true)) {
+    $date_filter = '';
+}
+
+$date_from = isset($_GET['date_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date_from']) ? $_GET['date_from'] : '';
+$date_to = isset($_GET['date_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date_to']) ? $_GET['date_to'] : '';
+
+$conditions = [];
+$params = [];
+$types = '';
+
+if ($status_filter !== '') {
+    $conditions[] = "b.booking_status = ?";
+    $params[] = $status_filter;
+    $types .= 's';
+}
+
+if ($date_filter === 'today') {
+    $today = date('Y-m-d');
+    $conditions[] = "DATE(b.start_date) = ?";
+    $params[] = $today;
+    $types .= 's';
+} elseif ($date_filter === 'week') {
+    $week_start = date('Y-m-d', strtotime('monday this week'));
+    $week_end = date('Y-m-d', strtotime('sunday this week'));
+    $conditions[] = "DATE(b.start_date) BETWEEN ? AND ?";
+    $params[] = $week_start;
+    $params[] = $week_end;
+    $types .= 'ss';
+} elseif ($date_filter === 'month') {
+    $month_start = date('Y-m-01');
+    $month_end = date('Y-m-t');
+    $conditions[] = "DATE(b.start_date) BETWEEN ? AND ?";
+    $params[] = $month_start;
+    $params[] = $month_end;
+    $types .= 'ss';
+} elseif ($date_filter === 'custom') {
+    if ($date_from !== '' && $date_to !== '') {
+        if ($date_from > $date_to) {
+            [$date_from, $date_to] = [$date_to, $date_from];
+        }
+        $conditions[] = "DATE(b.start_date) BETWEEN ? AND ?";
+        $params[] = $date_from;
+        $params[] = $date_to;
+        $types .= 'ss';
+    } elseif ($date_from !== '') {
+        $conditions[] = "DATE(b.start_date) >= ?";
+        $params[] = $date_from;
+        $types .= 's';
+    } elseif ($date_to !== '') {
+        $conditions[] = "DATE(b.start_date) <= ?";
+        $params[] = $date_to;
+        $types .= 's';
+    }
+}
+
+$query = "
+    SELECT b.*, u.full_name as user_name, v.name as vehicle_name 
+    FROM bookings b 
+    JOIN users u ON b.user_id = u.id 
+    JOIN vehicles v ON b.vehicle_id = v.id 
+";
+
+if (!empty($conditions)) {
+    $query .= " WHERE " . implode(" AND ", $conditions);
+}
+
+$query .= " ORDER BY b.created_at DESC";
+
+if (!empty($params)) {
     $stmt = $conn->prepare($query);
-    $stmt->bind_param("s", $status_filter);
+    $stmt->bind_param($types, ...$params);
     $stmt->execute();
     $bookings = $stmt->get_result();
     $stmt->close();
 } else {
-    $status_filter = '';
-    $bookings = $conn->query("
-        SELECT b.*, u.full_name as user_name, v.name as vehicle_name 
-        FROM bookings b 
-        JOIN users u ON b.user_id = u.id 
-        JOIN vehicles v ON b.vehicle_id = v.id 
-        ORDER BY b.created_at DESC
-    ");
+    $bookings = $conn->query($query);
 }
 ?>
 <!DOCTYPE html>
@@ -116,15 +175,40 @@ if ($status_filter && in_array($status_filter, $allowed_statuses, true)) {
 
             <div class="card mb-4">
                 <div class="card-body">
-                    <form method="GET" action="bookings.php" class="d-flex gap-2 align-items-center">
-                        <label for="status">Filter by Status:</label>
-                        <select name="status" id="status" class="form-control" style="width: auto;" onchange="this.form.submit()">
-                            <option value="">All</option>
-                            <option value="pending" <?php echo $status_filter=='pending'?'selected':''; ?>>Pending</option>
-                            <option value="confirmed" <?php echo $status_filter=='confirmed'?'selected':''; ?>>Approved</option>
-                            <option value="completed" <?php echo $status_filter=='completed'?'selected':''; ?>>Completed</option>
-                            <option value="cancelled" <?php echo $status_filter=='cancelled'?'selected':''; ?>>Cancelled</option>
-                        </select>
+                    <form method="GET" action="bookings.php" id="bookingFilterForm" class="d-flex gap-2 align-items-center flex-wrap" style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <label for="status">Filter by Status:</label>
+                            <select name="status" id="status" class="form-control" style="width: auto;" onchange="this.form.submit()">
+                                <option value="">All</option>
+                                <option value="pending" <?php echo $status_filter=='pending'?'selected':''; ?>>Pending</option>
+                                <option value="confirmed" <?php echo $status_filter=='confirmed'?'selected':''; ?>>Approved</option>
+                                <option value="completed" <?php echo $status_filter=='completed'?'selected':''; ?>>Completed</option>
+                                <option value="cancelled" <?php echo $status_filter=='cancelled'?'selected':''; ?>>Cancelled</option>
+                            </select>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <label for="date_filter">Filter by Rented Date:</label>
+                            <select name="date_filter" id="date_filter" class="form-control" style="width: auto;" onchange="handleDateFilterChange(this)">
+                                <option value="">All Time</option>
+                                <option value="today" <?php echo $date_filter=='today'?'selected':''; ?>>Today's Rentals</option>
+                                <option value="week" <?php echo $date_filter=='week'?'selected':''; ?>>This Week's Rentals</option>
+                                <option value="month" <?php echo $date_filter=='month'?'selected':''; ?>>This Month's Rentals</option>
+                                <option value="custom" <?php echo $date_filter=='custom'?'selected':''; ?>>Custom Date Range</option>
+                            </select>
+                        </div>
+
+                        <div id="customDateRange" style="display: <?php echo $date_filter==='custom' ? 'flex' : 'none'; ?>; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                            <label for="date_from">From:</label>
+                            <input type="date" name="date_from" id="date_from" class="form-control" style="width: auto;" value="<?php echo sanitize($date_from); ?>">
+                            <label for="date_to">To:</label>
+                            <input type="date" name="date_to" id="date_to" class="form-control" style="width: auto;" value="<?php echo sanitize($date_to); ?>">
+                            <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+                        </div>
+
+                        <?php if ($status_filter !== '' || $date_filter !== ''): ?>
+                            <a href="bookings.php" class="btn btn-secondary btn-sm">Reset</a>
+                        <?php endif; ?>
                     </form>
                 </div>
             </div>
@@ -176,7 +260,7 @@ if ($status_filter && in_array($status_filter, $allowed_statuses, true)) {
                                     </td>
                                 </tr>
                                 <?php endwhile; else: ?>
-                                <tr><td colspan="9">No bookings found.</td></tr>
+                                <tr><td colspan="8">No bookings found.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -186,6 +270,17 @@ if ($status_filter && in_array($status_filter, $allowed_statuses, true)) {
 
         </main>
     </div>
+    <script>
+    function handleDateFilterChange(select) {
+        const customRange = document.getElementById('customDateRange');
+        if (select.value === 'custom') {
+            customRange.style.display = 'flex';
+        } else {
+            customRange.style.display = 'none';
+            select.form.submit();
+        }
+    }
+    </script>
     <script src="../js/script.js"></script>
 </body>
 </html>
